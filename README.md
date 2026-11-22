@@ -25,6 +25,7 @@ Sidecar only works in landscape, and macOS has no option to rotate it. Verticar 
 
 Verticar is an early release, tested on **one setup**: an Apple silicon Mac on macOS 27, with one iPad and one external monitor.
 
+- The 1.1.1 download was tested there as a renamed, re-signed copy with identical code: portrait mode, permissions, touch, scrolling, window rescue and quitting. The Gatekeeper first-launch prompt and Pencil input on that build are untested.
 - macOS 14+ and Intel Macs: it compiles for them, but has **never been run** on them.
 - Other iPad models: untested.
 - USB versus wireless Sidecar: not tested separately.
@@ -46,7 +47,7 @@ Reports from other setups are very welcome.
 
 ### Download
 
-1. Download the zip from the newest entry in [Releases](https://github.com/sarogreco/Verticar/releases) and unzip it.
+1. Download the zip from the [latest release](https://github.com/sarogreco/Verticar/releases/latest) and unzip it.
 2. Move **Verticar.app** to Applications.
 3. Open it. macOS will block it, because the app is **not notarized by Apple**. If you trust it, go to **System Settings › Privacy & Security** and click **Open Anyway**. If you'd rather not, build it from source.
 
@@ -118,7 +119,7 @@ If Verticar is useful to you, you can [**buy me a coffee ☕**](https://buymeaco
 
 ### Stato
 
-È una prima versione, provata su **una sola configurazione**: Mac Apple silicon con macOS 27, un iPad e un monitor esterno. Per macOS 14+ e Intel compila, ma **non è mai stata avviata** su quei sistemi. Altri modelli di iPad non sono stati provati, e USB e senza fili non sono stati provati separatamente.
+È una prima versione, provata su **una sola configurazione**: Mac Apple silicon con macOS 27, un iPad e un monitor esterno. Per macOS 14+ e Intel compila, ma **non è mai stata avviata** su quei sistemi. Il binario 1.1.1 è stato provato su questa configurazione con una copia rinominata e rifirmata, con codice identico: verticale, permessi, tocco, scorrimento, recupero finestre e uscita. Pencil su quel binario e blocco di Gatekeeper non sono stati provati. Altri modelli di iPad non sono stati provati, e USB e senza fili non sono stati provati separatamente.
 
 ### Cosa fa
 
@@ -132,7 +133,7 @@ If Verticar is useful to you, you can [**buy me a coffee ☕**](https://buymeaco
 
 ### Installazione
 
-1. Scarica lo zip dalla versione più recente in [Releases](https://github.com/sarogreco/Verticar/releases) ed estrailo.
+1. Scarica lo zip dall'[ultima release](https://github.com/sarogreco/Verticar/releases/latest) ed estrailo.
 2. Sposta **Verticar.app** in Applicazioni.
 3. Aprila. macOS la bloccherà, perché **non è notarizzata da Apple**. Se ti fidi, vai in **Impostazioni di Sistema › Privacy e sicurezza** e clicca **Apri comunque**.
 

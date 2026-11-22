@@ -174,6 +174,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     private let content = CALayer()
     private let queue = DispatchQueue(label: "verticar.frames")
     private var busy = false
+    private var quitting = false
     var userChoseHorizontal = false
     private lazy var sidecarWasPresent = sidecarScreen() != nil
     var onStatus: (String) -> Void = { _ in }
@@ -184,7 +185,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
         super.init()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
-            guard let self, !self.busy else { return }
+            guard let self, !self.busy, !self.quitting else { return }
             guard self.isVertical else {
                 let present = self.sidecarScreen() != nil
                 let appeared = present && !self.sidecarWasPresent
@@ -427,7 +428,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     // MARK: Verticale
 
     func vertical() {
-        if isVertical || busy { return }
+        if isVertical || busy || quitting { return }
         // Prima di cambiare modalità memorizziamo la disposizione orizzontale attuale.
         if sidecarScreen() != nil && savedLayouts[configKey()] == nil { pendingSave?.cancel(); saveLayout() }
         busy = true
@@ -662,6 +663,30 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func toggle() { isVertical ? horizontal() : vertical() }
 
+    // MARK: Uscita
+
+    /// Toglie il display verticale e rimette la disposizione orizzontale salvata, poi chiama `done`.
+    /// A differenza di horizontal() non ricollega mai l'iPad.
+    func prepareToQuit(_ done: @escaping () -> Void) {
+        guard !quitting else { return }     // la prima richiesta di uscita chiuderà l'app
+        quitting = true
+        pendingSave?.cancel()
+        teardown()
+        waitFor({ self.sidecarScreen() != nil }, tries: 4) { present in
+            guard present else {
+                log("Uscita: iPad non presente, nessun ripristino")
+                done()
+                return
+            }
+            // macOS impiega un attimo a riassestare gli schermi dopo la rimozione di quello virtuale.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                let restored = self.restoreLayout(parkSidecar: false)
+                log(restored ? "Uscita: disposizione orizzontale ripristinata" : "Uscita: nessuna disposizione salvata")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { done() }
+            }
+        }
+    }
+
     private func restartIfVertical(_ savedMsg: String) {
         guard isVertical else { onStatus(savedMsg); return }
         teardown()
@@ -739,8 +764,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.toggle()
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        // Il display virtuale sparisce da solo quando il processo termina.
+    /// Vale per ogni uscita normale: menu, Cmd+Q, Apple Event, logout.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard controller.isVertical else { return .terminateNow }   // in orizzontale non c'è nulla da rimettere a posto
+        controller.prepareToQuit { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
     }
 
     func updateIcon() {
@@ -826,10 +854,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch { status = L("Apri al login: \(error.localizedDescription)", "Open at Login: \(error.localizedDescription)") }
     }
     @objc func disconnect() { controller.disconnect() }
-    @objc func quit() {
-        controller.horizontal()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
-    }
+    @objc func quit() { NSApp.terminate(nil) }
 }
 
 let app = NSApplication.shared
