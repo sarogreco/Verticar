@@ -14,6 +14,10 @@ import Carbon.HIToolbox
 import ScreenCaptureKit
 import ServiceManagement
 
+// Interfaccia in italiano se è la lingua preferita, altrimenti in inglese.
+let italianUI = Locale.preferredLanguages.first?.hasPrefix("it") ?? false
+func L(_ it: String, _ en: String) -> String { italianUI ? it : en }
+
 let appName = "Verticar"
 let virtualName = "Verticar"
 
@@ -25,10 +29,10 @@ enum Prefs {
     static var d: UserDefaults { .standard }
     // Scala della risoluzione verticale rispetto alla dimensione nativa Sidecar dell'iPad.
     static let scales: [(name: String, factor: CGFloat)] = [
-        ("Testo più grande", 0.8),
-        ("Predefinita", 1.0),
-        ("Più spazio", 1.25),
-        ("Massimo spazio", 1.5),
+        (L("Testo più grande", "Larger Text"), 0.8),
+        (L("Predefinita", "Default"), 1.0),
+        (L("Più spazio", "More Space"), 1.25),
+        (L("Massimo spazio", "Most Space"), 1.5),
     ]
     static var scaleIndex: Int {
         get { let i = d.object(forKey: "scale") as? Int ?? 1; return scales.indices.contains(i) ? i : 1 }
@@ -199,7 +203,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
                 // Sidecar a volte si scollega e ricollega da solo: aspettiamo un attimo prima di arrenderci.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                     guard self.isVertical, !self.busy else { return }
-                    if self.sidecarScreen() == nil { self.fail("iPad scollegato.") } else { self.recover() }
+                    if self.sidecarScreen() == nil { self.fail(L("iPad scollegato.", "iPad disconnected.")) } else { self.recover() }
                 }
             } else if let v = self.virtual, !NSScreen.screens.contains(where: { displayID(of: $0) == v.displayID }) {
                 self.recover()
@@ -385,7 +389,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func forgetLayout() {
         savedLayouts = [:]
-        onStatus("Disposizione schermi dimenticata")
+        onStatus(L("Disposizione schermi dimenticata", "Saved display arrangement cleared"))
         if isVertical { arrange(useSaved: false) }
     }
 
@@ -402,7 +406,8 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     private func ensureSidecar(_ then: @escaping (Bool) -> Void) {
         if sidecarScreen() != nil { then(true); return }
         guard !Sidecar.devices().isEmpty else { then(false); return }
-        onStatus("Connessione a \(Sidecar.deviceName() ?? "iPad")...")
+        let name = Sidecar.deviceName() ?? "iPad"
+        onStatus(L("Connessione a \(name)...", "Connecting to \(name)..."))
         Sidecar.connect { _ in self.waitFor({ self.sidecarScreen() != nil }, tries: 24) { then($0) } }
     }
 
@@ -429,10 +434,10 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
         ensureSidecar { ok in
             guard ok, let side = self.sidecarScreen() else {
                 self.busy = false
-                self.onStatus("iPad non trovato. Collegalo (USB o stessa rete/ID Apple) e sbloccalo.")
+                self.onStatus(L("iPad non trovato. Collegalo (USB o stessa rete/ID Apple) e sbloccalo.", "iPad not found. Connect it (USB, or same network and Apple Account) and unlock it."))
                 return
             }
-            self.onStatus("Avvio modalità verticale...")
+            self.onStatus(L("Avvio modalità verticale...", "Starting portrait mode..."))
             let pts = self.portraitPoints(for: side)
             let sideID = displayID(of: side)
 
@@ -448,13 +453,13 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
             s.modes = [CGVirtualDisplayMode(width: UInt(pts.width), height: UInt(pts.height), refreshRate: 60)]
             guard let v = CGVirtualDisplay(descriptor: d), v.applySettings(s) else {
                 self.busy = false
-                self.onStatus("Impossibile creare il display verticale.")
+                self.onStatus(L("Impossibile creare il display verticale.", "Could not create the portrait display."))
                 return
             }
             self.virtual = v
 
             self.waitFor({ NSScreen.screens.contains { displayID(of: $0) == v.displayID } }, tries: 20) { found in
-                guard found else { self.fail("Il display verticale non è comparso."); return }
+                guard found else { self.fail(L("Il display verticale non è comparso.", "The portrait display did not appear.")); return }
                 // macOS può ricordare un mirroring (Sidecar come copia di Verticar): lo annulliamo,
                 // altrimenti lo schermo Sidecar sparisce e non abbiamo dove disegnare.
                 self.unmirror(sideID)
@@ -518,8 +523,8 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
             DispatchQueue.main.async {
                 guard let display = shareable?.displays.first(where: { $0.displayID == vid }) else {
                     self.fail(err != nil
-                        ? "Consenti '\(appName)' in Privacy e sicurezza > Registrazione schermo e audio di sistema, poi riprova."
-                        : "Il display verticale non è catturabile.")
+                        ? L("Consenti '\(appName)' in Privacy e sicurezza > Registrazione schermo e audio di sistema, poi riprova.", "Allow '\(appName)' in Privacy & Security > Screen & System Audio Recording, then try again.")
+                        : L("Il display verticale non è catturabile.", "The portrait display cannot be captured."))
                     if err != nil { CGRequestScreenCaptureAccess() }
                     return
                 }
@@ -534,15 +539,15 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
                 let stream = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: cfg, delegate: self)
                 do {
                     try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.queue)
-                } catch { self.fail("Errore cattura: \(error.localizedDescription)"); return }
+                } catch { self.fail(L("Errore cattura: \(error.localizedDescription)", "Capture error: \(error.localizedDescription)")); return }
                 stream.startCapture { err in
                     DispatchQueue.main.async {
-                        if let err { self.fail("Cattura non riuscita: \(err.localizedDescription)"); return }
+                        if let err { self.fail(L("Cattura non riuscita: \(err.localizedDescription)", "Capture failed: \(err.localizedDescription)")); return }
                         self.stream = stream
                         guard self.showWindow() else { self.busy = false; self.recover(); return }
                         self.busy = false
                         self.startRescue()
-                        self.onStatus("Verticale attivo")
+                        self.onStatus(L("Verticale attivo", "Portrait mode is on"))
                     }
                 }
             }
@@ -613,9 +618,9 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
         if Date().timeIntervalSince(lastRecovery) > 60 { recoveries = 0 }
         recoveries += 1
         lastRecovery = Date()
-        guard recoveries <= 3 else { fail("Lo schermo verticale continua a sparire. Riprova con Ctrl+Opzione+V."); return }
+        guard recoveries <= 3 else { fail(L("Lo schermo verticale continua a sparire. Riprova con Ctrl+Opzione+V.", "The portrait display keeps disappearing. Try again with Ctrl+Option+V.")); return }
         teardown()
-        onStatus("Ripristino modalità verticale...")
+        onStatus(L("Ripristino modalità verticale...", "Restoring portrait mode..."))
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { self.vertical() }
     }
 
@@ -644,13 +649,13 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     func horizontal() {
         teardown()
         ensureSidecar { ok in
-            guard ok, let side = self.sidecarScreen() else { self.onStatus("iPad non trovato."); return }
+            guard ok, let side = self.sidecarScreen() else { self.onStatus(L("iPad non trovato.", "iPad not found.")); return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                 if !self.restoreLayout(parkSidecar: false) {
                     let mainW = Int(CGDisplayBounds(CGMainDisplayID()).width)
                     self.move([(displayID(of: side), Prefs.sideLeft ? -Int(side.frame.width) : mainW, 0)])
                 }
-                self.onStatus("Orizzontale attivo")
+                self.onStatus(L("Orizzontale attivo", "Landscape mode is on"))
             }
         }
     }
@@ -665,19 +670,19 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func setScale(_ index: Int) {
         Prefs.scaleIndex = index
-        restartIfVertical("Risoluzione salvata per la prossima volta")
+        restartIfVertical(L("Risoluzione salvata per la prossima volta", "Resolution saved for next time"))
     }
 
     func flip() {
         Prefs.rotation = Prefs.rotation == 270 ? 90 : 270
         relayout()
-        onStatus(isVertical ? "Ruotato di 180°" : "Rotazione salvata")
+        onStatus(isVertical ? L("Ruotato di 180°", "Rotated 180°") : L("Rotazione salvata", "Rotation saved"))
     }
 
     func toggleSide() {
         Prefs.sideLeft.toggle()
         if isVertical { savedLayouts[configKey()] = nil; arrange(useSaved: false) }
-        onStatus(Prefs.sideLeft ? "iPad a sinistra del Mac" : "iPad a destra del Mac")
+        onStatus(Prefs.sideLeft ? L("iPad a sinistra del Mac", "iPad on the Left of the Mac") : L("iPad a destra del Mac", "iPad on the right of the Mac"))
     }
 
     func applyTouchSetting() {
@@ -685,7 +690,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
         if on && !AXIsProcessTrusted() {
             let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
             AXIsProcessTrustedWithOptions(opts)
-            onStatus("Consenti '\(appName)' in Privacy e sicurezza > Accessibilità per usare touch e Pencil.")
+            onStatus(L("Consenti '\(appName)' in Privacy e sicurezza > Accessibilità per usare touch e Pencil.", "Allow '\(appName)' in Privacy & Security > Accessibility to use touch and Pencil."))
         }
         touchView?.enabled = on
         window?.ignoresMouseEvents = !on
@@ -693,7 +698,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func disconnect() {
         teardown()
-        Sidecar.disconnect { _ in self.onStatus("iPad scollegato") }
+        Sidecar.disconnect { _ in self.onStatus(L("iPad scollegato", "iPad disconnected")) }
     }
 }
 
@@ -703,7 +708,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static var shared: AppDelegate!
     let controller = Controller()
     var statusItem: NSStatusItem!
-    var status = "Ctrl+Opzione+V alterna Verticale / Orizzontale"
+    var status = L("Ctrl+Opzione+V alterna Verticale / Orizzontale", "Ctrl+Option+V switches Portrait / Landscape")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
@@ -747,17 +752,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let device = Sidecar.deviceName()
 
-        menu.addItem(.sectionHeader(title: device.map { "Orientamento – \($0)" } ?? "Orientamento"))
-        menu.addItem(item("Verticale", #selector(vertical), symbol: "ipad", on: controller.isVertical, key: ""))
-        menu.addItem(item("Orizzontale", #selector(horizontal), symbol: "ipad.landscape",
+        menu.addItem(.sectionHeader(title: device.map { L("Orientamento – \($0)", "Orientation – \($0)") } ?? L("Orientamento", "Orientation")))
+        menu.addItem(item(L("Verticale", "Portrait"), #selector(vertical), symbol: "ipad", on: controller.isVertical, key: ""))
+        menu.addItem(item(L("Orizzontale", "Landscape"), #selector(horizontal), symbol: "ipad.landscape",
                           on: !controller.isVertical && controller.hasSidecar))
-        menu.addItem(item("Ruota di 180°", #selector(flip), symbol: "arrow.triangle.2.circlepath"))
-        menu.addItem(item("iPad a sinistra del Mac", #selector(toggleSide), symbol: "rectangle.lefthalf.inset.filled",
+        menu.addItem(item(L("Ruota di 180°", "Rotate 180°"), #selector(flip), symbol: "arrow.triangle.2.circlepath"))
+        menu.addItem(item(L("iPad a sinistra del Mac", "iPad on the Left of the Mac"), #selector(toggleSide), symbol: "rectangle.lefthalf.inset.filled",
                           on: Prefs.sideLeft))
-        menu.addItem(item("Ripristina disposizione predefinita", #selector(forgetLayout), symbol: "arrow.uturn.backward"))
+        menu.addItem(item(L("Ripristina disposizione predefinita", "Reset Display Arrangement"), #selector(forgetLayout), symbol: "arrow.uturn.backward"))
 
         menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: "Risoluzione verticale"))
+        menu.addItem(.sectionHeader(title: L("Risoluzione verticale", "Portrait Resolution")))
         let side = controller.sidecarScreen()
         for (i, s) in Prefs.scales.enumerated() {
             var title = s.name
@@ -772,10 +777,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: "Opzioni"))
-        menu.addItem(item("Touch e Apple Pencil (beta)", #selector(toggleTouch), symbol: "pencil.tip", on: Prefs.touchInput))
-        menu.addItem(item("Verticale all'avvio", #selector(toggleAuto), symbol: "bolt", on: Prefs.autoVertical))
-        menu.addItem(item("Apri al login", #selector(toggleLogin), symbol: "power",
+        menu.addItem(.sectionHeader(title: L("Opzioni", "Options")))
+        menu.addItem(item(L("Touch e Apple Pencil (beta)", "Touch and Apple Pencil (beta)"), #selector(toggleTouch), symbol: "pencil.tip", on: Prefs.touchInput))
+        menu.addItem(item(L("Verticale all'avvio", "Portrait on Launch"), #selector(toggleAuto), symbol: "bolt", on: Prefs.autoVertical))
+        menu.addItem(item(L("Apri al login", "Open at Login"), #selector(toggleLogin), symbol: "power",
                           on: SMAppService.mainApp.status == .enabled))
 
         menu.addItem(.separator())
@@ -783,8 +788,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         info.isEnabled = false
         menu.addItem(info)
         menu.addItem(.separator())
-        menu.addItem(item("Scollega iPad", #selector(disconnect), symbol: "cable.connector.slash"))
-        menu.addItem(item("Esci", #selector(quit), key: "q"))
+        menu.addItem(item(L("Scollega iPad", "Disconnect iPad"), #selector(disconnect), symbol: "cable.connector.slash"))
+        menu.addItem(item(L("Esci", "Quit Verticar"), #selector(quit), key: "q"))
     }
 
     func item(_ title: String, _ action: Selector, symbol: String? = nil, on: Bool = false, key: String = "") -> NSMenuItem {
@@ -818,7 +823,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
             else { try SMAppService.mainApp.register() }
-        } catch { status = "Apri al login: \(error.localizedDescription)" }
+        } catch { status = L("Apri al login: \(error.localizedDescription)", "Open at Login: \(error.localizedDescription)") }
     }
     @objc func disconnect() { controller.disconnect() }
     @objc func quit() {

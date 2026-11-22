@@ -21,23 +21,38 @@
 
 Sidecar only works in landscape, and macOS has no option to rotate it. Verticar gives you a real portrait display on your iPad: perfect for code, documents, chats and long web pages.
 
+## Status
+
+Verticar is an early release, tested on **one setup**: an Apple silicon Mac on macOS 27, with one iPad and one external monitor.
+
+- macOS 14+ and Intel Macs: it compiles for them, but has **never been run** on them.
+- Other iPad models: untested.
+- USB versus wireless Sidecar: not tested separately.
+
+Reports from other setups are very welcome.
+
 ## Features
 
-- **One-click portrait mode** – open the app and your iPad becomes a vertical display. Open it again (or press **Ctrl+Option+V**) to switch back to landscape.
-- **Retina resolution, automatically sized for your iPad**, with four presets (Larger Text, Default, More Space, Most Space).
-- **Touch and Apple Pencil (beta)** – taps, drags, two-finger scrolling and Pencil input on the iPad are sent to the portrait display.
-- **Remembers your display arrangement** – separately for portrait and landscape, and for each set of connected monitors.
-- **No lost windows** – any window that lands on the hidden landscape Sidecar screen is moved onto the portrait display within a second.
-- **Self-healing** – if Sidecar reconfigures itself, the portrait display is recreated automatically.
-- Rotate 180°, choose which side of the Mac the iPad sits on, start at login.
+- **Portrait mode on launch** – open the app and the iPad becomes a vertical display. Open it again (or press **Ctrl+Option+V**) to switch back to landscape.
+- **Retina resolution, sized from your iPad's Sidecar screen**, with four presets (Larger Text, Default, More Space, Most Space).
+- **Touch and Apple Pencil (beta)** – input on the iPad is sent to the portrait display. Pencil pressure is untested.
+- **Remembers your display arrangement**, separately for portrait and landscape.
+- **Window rescue** – with Accessibility permission, windows that land on the hidden landscape Sidecar screen are moved to the portrait display. Windows that don't support Accessibility can't be moved.
+- **Automatic retry (experimental)** – if the portrait display disappears, the app tries to recreate it up to three times. Recovery has not been verified in real use.
+- Rotate 180°, choose the side of the Mac, open at login.
+- Menu in English or Italian, following the first preferred language in macOS.
 
-## Requirements
+## Install
 
-- macOS 14 or later (developed and tested on macOS 27)
-- An iPad that supports Sidecar, signed in with the same Apple Account as the Mac
-- Xcode Command Line Tools to build (`xcode-select --install`)
+### Download
 
-## Build and install
+1. Download the zip from the newest entry in [Releases](https://github.com/sarogreco/Verticar/releases) and unzip it.
+2. Move **Verticar.app** to Applications.
+3. Open it. macOS will block it, because the app is **not notarized by Apple**. If you trust it, go to **System Settings › Privacy & Security** and click **Open Anyway**. If you'd rather not, build it from source.
+
+### Build from source
+
+Requires the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/sarogreco/Verticar.git
@@ -46,11 +61,11 @@ cd Verticar
 mv Verticar.app /Applications/
 ```
 
-The build script signs the app with your "Apple Development" certificate if you have one (so macOS keeps the permissions across rebuilds), otherwise with an ad-hoc signature.
+The build script signs with your "Apple Development" certificate if you have one, so permissions survive rebuilds. That signature contains the email of your Apple Account: don't share such a build. To make one for sharing, use `./app/release.sh`, which signs ad-hoc.
 
 ## Usage
 
-1. Connect the iPad (USB or wireless Sidecar) and unlock it.
+1. Connect the iPad with Sidecar (same Apple Account as the Mac) and unlock it.
 2. Open **Verticar** from Applications. The first time, grant the permissions below and reopen it.
 3. On the iPad, turn on **Rotation Lock while holding it in landscape**, then physically turn it to portrait.
 4. If the picture is upside down, choose **Rotate 180°** from the menu bar icon.
@@ -59,9 +74,9 @@ The build script signs the app with your "Apple Development" certificate if you 
 ## Permissions
 
 - **Screen & System Audio Recording** (required) – used to draw the portrait display on the iPad.
-- **Accessibility** (optional) – needed for Touch/Pencil input and for moving windows off the hidden screen.
+- **Accessibility** (optional) – needed for Touch/Pencil input and for moving windows off the hidden screen. macOS only prompts for it when you turn on Touch, otherwise add Verticar manually.
 
-With an ad-hoc signature macOS forgets them after every rebuild. To reset:
+Downloaded releases and builds without a certificate are signed ad-hoc, so macOS forgets the permissions after every update. To reset them before granting again:
 
 ```bash
 tccutil reset ScreenCapture local.sidecarverticale
@@ -101,16 +116,27 @@ If Verticar is useful to you, you can [**buy me a coffee ☕**](https://buymeaco
 
 **Verticar** trasforma l'iPad in uno **schermo verticale** per il Mac, tramite Sidecar. È un'app gratuita e open source che vive nella barra dei menu.
 
+### Stato
+
+È una prima versione, provata su **una sola configurazione**: Mac Apple silicon con macOS 27, un iPad e un monitor esterno. Per macOS 14+ e Intel compila, ma **non è mai stata avviata** su quei sistemi. Altri modelli di iPad non sono stati provati, e USB e senza fili non sono stati provati separatamente.
+
 ### Cosa fa
 
-- **Verticale con un clic:** apri l'app e l'iPad diventa uno schermo verticale. Riaprila, o premi **Ctrl+Opzione+V**, per tornare in orizzontale.
-- **Risoluzione Retina** calcolata per il tuo iPad, con quattro preimpostazioni.
-- **Touch e Apple Pencil (beta).**
-- **Ricorda la disposizione degli schermi**, sia in verticale sia in orizzontale.
-- **Nessuna finestra persa:** le finestre che finiscono sullo schermo Sidecar nascosto vengono spostate su quello verticale.
-- **Ripristino automatico** se Sidecar si riconfigura.
+- **Verticale all'avvio:** apri l'app e l'iPad diventa uno schermo verticale. Riaprila, o premi **Ctrl+Opzione+V**, per tornare in orizzontale.
+- **Risoluzione Retina** ricavata dallo schermo Sidecar, con quattro preimpostazioni.
+- **Touch e Apple Pencil (beta).** La pressione della Pencil non è stata provata.
+- **Ricorda la disposizione degli schermi**, in verticale e in orizzontale.
+- **Recupero delle finestre** dallo schermo Sidecar nascosto, con il permesso Accessibilità e per le app che lo supportano.
+- **Nuovo tentativo automatico (sperimentale)** se lo schermo verticale sparisce: non verificato nell'uso reale.
+- **Menu in italiano o inglese**, secondo la prima lingua preferita di macOS.
 
 ### Installazione
+
+1. Scarica lo zip dalla versione più recente in [Releases](https://github.com/sarogreco/Verticar/releases) ed estrailo.
+2. Sposta **Verticar.app** in Applicazioni.
+3. Aprila. macOS la bloccherà, perché **non è notarizzata da Apple**. Se ti fidi, vai in **Impostazioni di Sistema › Privacy e sicurezza** e clicca **Apri comunque**.
+
+Oppure compilala, con i Command Line Tools di Xcode (`xcode-select --install`):
 
 ```bash
 git clone https://github.com/sarogreco/Verticar.git
@@ -119,11 +145,9 @@ cd Verticar
 mv Verticar.app /Applications/
 ```
 
-Servono i Command Line Tools di Xcode (`xcode-select --install`).
-
 ### Uso
 
-1. Collega l'iPad (via USB o senza fili) e sbloccalo.
+1. Collega l'iPad con Sidecar (stesso Apple Account del Mac) e sbloccalo.
 2. Apri **Verticar** da Applicazioni. La prima volta concedi i permessi **Registrazione schermo** (obbligatorio) e **Accessibilità** (per touch, Pencil e recupero delle finestre), poi riaprila.
 3. Sull'iPad attiva il **blocco della rotazione tenendolo in orizzontale**, poi giralo in verticale.
 4. Sistema gli schermi in Impostazioni di Sistema › Schermi: Verticar se lo ricorda.

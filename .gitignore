@@ -2,3 +2,4 @@
 *.app
 *.iconset
 SidecarVerticale/
+dist/
