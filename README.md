@@ -13,6 +13,10 @@
   <a href="https://buymeacoffee.com/sarogreco"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-☕-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshot.jpg" width="360" alt="iPad in portrait, used as a Mac display with Verticar">
+</p>
+
 <p align="center"><a href="#italiano">🇮🇹 Italiano più sotto</a></p>
 
 ---
