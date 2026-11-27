@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="${VERTICAR_OUT:-../Verticar.app}"
-VERSION="1.1.1"
+VERSION="1.1.2"
 MIN_MACOS="14.0"
 ARCHS="${VERTICAR_ARCHS:-$(uname -m)}"
 rm -rf "$APP"
@@ -44,7 +44,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleIconFile</key><string>Verticar</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
-  <key>CFBundleVersion</key><string>3</string>
+  <key>CFBundleVersion</key><string>4</string>
   <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>

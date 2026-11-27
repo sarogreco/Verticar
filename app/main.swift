@@ -50,6 +50,10 @@ enum Prefs {
         get { d.bool(forKey: "touchInput") }
         set { d.set(newValue, forKey: "touchInput") }
     }
+    static var rotationTip: Bool {           // promemoria sul blocco rotazione (attivo di default)
+        get { d.object(forKey: "rotationTip") as? Bool ?? true }
+        set { d.set(newValue, forKey: "rotationTip") }
+    }
     static var autoVertical: Bool {          // passa in verticale all'avvio (attivo di default)
         get { d.object(forKey: "autoVertical") as? Bool ?? true }
         set { d.set(newValue, forKey: "autoVertical") }
@@ -164,6 +168,35 @@ final class TouchView: NSView {
     }
 }
 
+// MARK: - Promemoria sul blocco della rotazione
+//
+// Il Mac non sa come è tenuto l'iPad. Senza blocco della rotazione, con l'iPad in verticale iPadOS
+// raddrizza l'immagine orizzontale di Sidecar e il nostro schermo verticale appare coricato.
+// Il testo è disegnato NON ruotato: è leggibile proprio in quel caso.
+
+final class PassThroughView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }   // non intercetta tocchi né clic
+}
+
+func makeRotationTip(width: CGFloat) -> NSView {
+    let label = NSTextField(wrappingLabelWithString: L(
+        "Immagine coricata? Gira l'iPad in orizzontale, attiva il blocco rotazione dal Centro di Controllo, poi rimettilo in verticale.",
+        "Picture sideways? Turn the iPad to landscape, turn on Rotation Lock in Control Center, then turn it back to portrait."))
+    label.font = .systemFont(ofSize: max(18, width * 0.022), weight: .semibold)
+    label.textColor = .white
+    label.alignment = .center
+    label.preferredMaxLayoutWidth = width * 0.7
+    let size = label.fittingSize
+    let pad: CGFloat = 24
+    let box = PassThroughView(frame: NSRect(x: 0, y: 0, width: size.width + pad * 2, height: size.height + pad * 2))
+    box.wantsLayer = true
+    box.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.8).cgColor
+    box.layer?.cornerRadius = 18
+    label.frame = NSRect(x: pad, y: pad, width: size.width, height: size.height)
+    box.addSubview(label)
+    return box
+}
+
 // MARK: - Controller
 
 final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
@@ -171,6 +204,8 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     private var stream: SCStream?
     private var window: NSWindow?
     private var touchView: TouchView?
+    private var tipView: NSView?
+    private var lastTip = Date.distantPast
     private let content = CALayer()
     private let queue = DispatchQueue(label: "verticar.frames")
     private var busy = false
@@ -548,6 +583,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
                         guard self.showWindow() else { self.busy = false; self.recover(); return }
                         self.busy = false
                         self.startRescue()
+                        self.showRotationTip()
                         self.onStatus(L("Verticale attivo", "Portrait mode is on"))
                     }
                 }
@@ -582,6 +618,31 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
         return true
     }
 
+    /// Mostra il promemoria per 8 secondi, non più di una volta al minuto (i ripristini automatici non lo ripetono).
+    private func showRotationTip() {
+        guard Prefs.rotationTip, let root = window?.contentView, Date().timeIntervalSince(lastTip) > 60 else { return }
+        lastTip = Date()
+        let tip = makeRotationTip(width: root.bounds.width)
+        root.addSubview(tip)
+        tipView = tip
+        relayout()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self, weak tip] in
+            guard let tip else { return }
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.6
+                tip.animator().alphaValue = 0
+            }, completionHandler: {
+                tip.removeFromSuperview()
+                if self?.tipView === tip { self?.tipView = nil }
+            })
+        }
+    }
+
+    func hideRotationTip() {
+        tipView?.removeFromSuperview()
+        tipView = nil
+    }
+
     private func relayout() {
         guard let w = window, let screen = sidecarScreen() else { return }
         if w.frame != screen.frame { w.setFrame(screen.frame, display: true) }
@@ -592,6 +653,9 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
         content.position = CGPoint(x: size.width / 2, y: size.height / 2)
         content.setAffineTransform(CGAffineTransform(rotationAngle: Prefs.rotation == 270 ? .pi / 2 : -.pi / 2))
         CATransaction.commit()
+        if let tip = tipView, let root = w.contentView {
+            tip.setFrameOrigin(NSPoint(x: (root.bounds.width - tip.frame.width) / 2, y: (root.bounds.height - tip.frame.height) / 2))
+        }
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -632,6 +696,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     private func teardown() {
+        hideRotationTip()
         rescueTimer?.invalidate()
         rescueTimer = nil
         busy = false
@@ -807,6 +872,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: L("Opzioni", "Options")))
         menu.addItem(item(L("Touch e Apple Pencil (beta)", "Touch and Apple Pencil (beta)"), #selector(toggleTouch), symbol: "pencil.tip", on: Prefs.touchInput))
+        menu.addItem(item(L("Promemoria blocco rotazione", "Rotation Lock Reminder"), #selector(toggleRotationTip), symbol: "lock.rotation", on: Prefs.rotationTip))
         menu.addItem(item(L("Verticale all'avvio", "Portrait on Launch"), #selector(toggleAuto), symbol: "bolt", on: Prefs.autoVertical))
         menu.addItem(item(L("Apri al login", "Open at Login"), #selector(toggleLogin), symbol: "power",
                           on: SMAppService.mainApp.status == .enabled))
@@ -847,6 +913,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func scalePicked(_ sender: NSMenuItem) { controller.setScale(sender.tag) }
     @objc func toggleTouch() { Prefs.touchInput.toggle(); controller.applyTouchSetting() }
     @objc func toggleAuto() { Prefs.autoVertical.toggle() }
+    @objc func toggleRotationTip() {
+        Prefs.rotationTip.toggle()
+        if !Prefs.rotationTip { controller.hideRotationTip() }
+    }
     @objc func toggleLogin() {
         do {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }

@@ -41,6 +41,7 @@ Reports from other setups are very welcome.
 - **Window rescue** – with Accessibility permission, windows that land on the hidden landscape Sidecar screen are moved to the portrait display. Windows that don't support Accessibility can't be moved.
 - **Automatic retry (experimental)** – if the portrait display disappears, the app tries to recreate it up to three times. Recovery has not been verified in real use.
 - Rotate 180°, choose the side of the Mac, open at login.
+- **Rotation Lock reminder** – for a few seconds after portrait mode starts, the iPad shows how to set Rotation Lock. It can be turned off from the menu.
 - Menu in English or Italian, following the first preferred language in macOS.
 
 ## Install
@@ -68,7 +69,9 @@ The build script signs with your "Apple Development" certificate if you have one
 
 1. Connect the iPad with Sidecar (same Apple Account as the Mac) and unlock it.
 2. Open **Verticar** from Applications. The first time, grant the permissions below and reopen it.
-3. On the iPad, turn on **Rotation Lock while holding it in landscape**, then physically turn it to portrait.
+3. On the iPad, turn on **Rotation Lock while holding it in landscape**, then physically turn it to portrait. You can open Verticar before or after this step.
+
+   This step can't be automated: the Mac is not told how the iPad is held. Without Rotation Lock, iPadOS straightens Sidecar's landscape picture, so the portrait display appears sideways.
 4. If the picture is upside down, choose **Rotate 180°** from the menu bar icon.
 5. Arrange the displays as you like in System Settings › Displays: Verticar remembers it.
 
@@ -130,6 +133,7 @@ If Verticar is useful to you, you can [**buy me a coffee ☕**](https://buymeaco
 - **Recupero delle finestre** dallo schermo Sidecar nascosto, con il permesso Accessibilità e per le app che lo supportano.
 - **Nuovo tentativo automatico (sperimentale)** se lo schermo verticale sparisce: non verificato nell'uso reale.
 - **Menu in italiano o inglese**, secondo la prima lingua preferita di macOS.
+- **Promemoria del blocco rotazione:** per qualche secondo all'avvio del verticale l'iPad mostra come attivarlo. Si può spegnere dal menu.
 
 ### Installazione
 
@@ -150,7 +154,9 @@ mv Verticar.app /Applications/
 
 1. Collega l'iPad con Sidecar (stesso Apple Account del Mac) e sbloccalo.
 2. Apri **Verticar** da Applicazioni. La prima volta concedi i permessi **Registrazione schermo** (obbligatorio) e **Accessibilità** (per touch, Pencil e recupero delle finestre), poi riaprila.
-3. Sull'iPad attiva il **blocco della rotazione tenendolo in orizzontale**, poi giralo in verticale.
+3. Sull'iPad attiva il **blocco della rotazione tenendolo in orizzontale**, poi giralo in verticale. Puoi aprire Verticar prima o dopo.
+
+   Questo passaggio non si può automatizzare: il Mac non sa come è tenuto l'iPad. Senza blocco, iPadOS raddrizza l'immagine orizzontale di Sidecar e lo schermo verticale appare coricato.
 4. Sistema gli schermi in Impostazioni di Sistema › Schermi: Verticar se lo ricorda.
 
 ### Limiti
