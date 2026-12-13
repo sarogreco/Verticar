@@ -58,6 +58,16 @@ enum Prefs {
         get { d.object(forKey: "autoVertical") as? Bool ?? true }
         set { d.set(newValue, forKey: "autoVertical") }
     }
+
+    static func wantsPortrait(_ id: UUID?) -> Bool {
+        guard let id else { return autoVertical }
+        return d.object(forKey: "portrait.\(id.uuidString)") as? Bool ?? autoVertical
+    }
+
+    static func rememberPortrait(_ portrait: Bool, for id: UUID?) {
+        guard let id else { return }
+        d.set(portrait, forKey: "portrait.\(id.uuidString)")
+    }
 }
 
 // MARK: - Sidecar (framework privato SidecarCore)
@@ -73,13 +83,26 @@ enum Sidecar {
         (manager?.perform(Selector(("devices")))?.takeUnretainedValue() as? [NSObject]) ?? []
     }
 
+    // Il primo dispositivo disponibile non è necessariamente quello connesso.
+    private static var connectedDevice: NSObject? {
+        let sel = Selector(("connectedDevices"))
+        guard let manager, manager.responds(to: sel) else { return nil }
+        return (manager.perform(sel)?.takeUnretainedValue() as? [NSObject])?.first
+    }
+
+    static var connectedID: UUID? {
+        let sel = Selector(("identifier"))
+        guard let dev = connectedDevice, dev.responds(to: sel) else { return nil }
+        return dev.perform(sel)?.takeUnretainedValue() as? UUID
+    }
+
     static func deviceName() -> String? {
-        guard let dev = devices().first, dev.responds(to: Selector(("name"))) else { return nil }
+        guard let dev = connectedDevice ?? devices().first, dev.responds(to: Selector(("name"))) else { return nil }
         return dev.perform(Selector(("name")))?.takeUnretainedValue() as? String
     }
 
     static func call(_ selector: String, done: @escaping (Bool) -> Void) {
-        guard let manager, let device = devices().first else { done(false); return }
+        guard let manager, let device = connectedDevice ?? devices().first else { done(false); return }
         let block: @convention(block) (NSError?) -> Void = { err in
             if let err { log("Sidecar \(selector) errore: \(err.localizedDescription)") }
             DispatchQueue.main.async { done(err == nil) }
@@ -210,35 +233,45 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     private let queue = DispatchQueue(label: "verticar.frames")
     private var busy = false
     private var quitting = false
-    var userChoseHorizontal = false
-    private lazy var sidecarWasPresent = sidecarScreen() != nil
+    private var sidecarWasPresent = false
+    private var deviceID: UUID?
+    private var pendingRestore: DispatchWorkItem?
     var onStatus: (String) -> Void = { _ in }
     var isVertical: Bool { virtual != nil }
     var hasSidecar: Bool { sidecarScreen() != nil }
 
     override init() {
         super.init()
+        sidecarWasPresent = hasSidecar
+        deviceID = Sidecar.connectedID
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.scheduleRestore()
+            }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
-            guard let self, !self.busy, !self.quitting else { return }
-            guard self.isVertical else {
-                let present = self.sidecarScreen() != nil
-                let appeared = present && !self.sidecarWasPresent
-                self.sidecarWasPresent = present
-                if present {
-                    // L'iPad è appena comparso: se l'utente non ha scelto l'orizzontale, passiamo in verticale.
-                    if appeared && Prefs.autoVertical && !self.userChoseHorizontal {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            if !self.isVertical && !self.busy && !self.userChoseHorizontal { self.vertical() }
-                        }
-                    } else { self.scheduleSave() }
-                }
+            guard let self, !self.quitting else { return }
+            let present = self.hasSidecar
+            let appeared = present && !self.sidecarWasPresent
+            self.sidecarWasPresent = present
+            guard !self.busy else { return }
+            if present, let id = Sidecar.connectedID, id != self.deviceID {
+                self.deviceID = id
+                self.recoveries = 0
+                if self.isVertical { self.teardown() }
+                self.scheduleRestore()
                 return
             }
-            if self.sidecarScreen() == nil {
+            guard self.isVertical else {
+                if appeared { self.scheduleRestore() }
+                else if present { self.scheduleSave() }
+                return
+            }
+            if !present {
                 // Sidecar a volte si scollega e ricollega da solo: aspettiamo un attimo prima di arrenderci.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                    guard self.isVertical, !self.busy else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak v = self.virtual] in
+                    guard let v, self.virtual === v, !self.busy else { return }
                     if self.sidecarScreen() == nil { self.fail(L("iPad scollegato.", "iPad disconnected.")) } else { self.recover() }
                 }
             } else if let v = self.virtual, !NSScreen.screens.contains(where: { displayID(of: $0) == v.displayID }) {
@@ -248,6 +281,21 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
                 self.scheduleSave()
             }
         }
+    }
+
+    /// Al risveglio Sidecar può essere ancora presente, ma il display virtuale no.
+    private func scheduleRestore(after delay: TimeInterval = 1.5) {
+        pendingRestore?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.busy, !self.quitting, self.hasSidecar else { return }
+            if let v = self.virtual {
+                if !NSScreen.screens.contains(where: { displayID(of: $0) == v.displayID }) { self.recover() }
+                return
+            }
+            self.vertical(automatic: true)
+        }
+        pendingRestore = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     // MARK: Recupero finestre dallo schermo Sidecar nascosto
@@ -462,17 +510,31 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
 
     // MARK: Verticale
 
-    func vertical() {
-        if isVertical || busy || quitting { return }
+    func vertical(automatic: Bool = false) {
+        guard !quitting else { return }
+        if !automatic {
+            pendingRestore?.cancel()
+            recoveries = 0
+        }
+        if isVertical || busy {
+            if !automatic && hasSidecar { Prefs.rememberPortrait(true, for: Sidecar.connectedID) }
+            return
+        }
+        if automatic && hasSidecar && !Prefs.wantsPortrait(Sidecar.connectedID) { return }
         // Prima di cambiare modalità memorizziamo la disposizione orizzontale attuale.
         if sidecarScreen() != nil && savedLayouts[configKey()] == nil { pendingSave?.cancel(); saveLayout() }
         busy = true
         ensureSidecar { ok in
+            guard self.busy, !self.quitting else { return }
             guard ok, let side = self.sidecarScreen() else {
                 self.busy = false
                 self.onStatus(L("iPad non trovato. Collegalo (USB o stessa rete/ID Apple) e sbloccalo.", "iPad not found. Connect it (USB, or same network and Apple Account) and unlock it."))
                 return
             }
+            self.deviceID = Sidecar.connectedID
+            if automatic {
+                guard Prefs.wantsPortrait(self.deviceID) else { self.busy = false; return }
+            } else { Prefs.rememberPortrait(true, for: self.deviceID) }
             self.onStatus(L("Avvio modalità verticale...", "Starting portrait mode..."))
             let pts = self.portraitPoints(for: side)
             let sideID = displayID(of: side)
@@ -488,14 +550,14 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
             s.hiDPI = 1
             s.modes = [CGVirtualDisplayMode(width: UInt(pts.width), height: UInt(pts.height), refreshRate: 60)]
             guard let v = CGVirtualDisplay(descriptor: d), v.applySettings(s) else {
-                self.busy = false
-                self.onStatus(L("Impossibile creare il display verticale.", "Could not create the portrait display."))
+                self.recover(L("Impossibile creare il display verticale.", "Could not create the portrait display."))
                 return
             }
             self.virtual = v
 
             self.waitFor({ NSScreen.screens.contains { displayID(of: $0) == v.displayID } }, tries: 20) { found in
-                guard found else { self.fail(L("Il display verticale non è comparso.", "The portrait display did not appear.")); return }
+                guard self.virtual === v else { return }
+                guard found else { self.recover(L("Il display verticale non è comparso.", "The portrait display did not appear.")); return }
                 // macOS può ricordare un mirroring (Sidecar come copia di Verticar): lo annulliamo,
                 // altrimenti lo schermo Sidecar sparisce e non abbiamo dove disegnare.
                 self.unmirror(sideID)
@@ -514,10 +576,13 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     private func continueVertical(_ v: CGVirtualDisplay, pts: CGSize) {
-        guard virtual === v, let side = sidecarScreen() else { recover(); return }
+        guard virtual === v else { return }
+        guard let side = sidecarScreen() else { recover(); return }
         selectHiDPIMode(v.displayID, points: pts)
         arrange()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { self.startCapture(v.displayID, side: side) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak v] in
+            if let v, self.virtual === v { self.startCapture(v, side: side) }
+        }
     }
 
     /// macOS a volte sceglie la modalità a 1x (testo minuscolo): forziamo quella Retina (2x).
@@ -554,14 +619,17 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
         move(moves)
     }
 
-    private func startCapture(_ vid: CGDirectDisplayID, side: NSScreen) {
-        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { shareable, err in
+    private func startCapture(_ v: CGVirtualDisplay, side: NSScreen) {
+        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { [weak v] shareable, err in
             DispatchQueue.main.async {
-                guard let display = shareable?.displays.first(where: { $0.displayID == vid }) else {
-                    self.fail(err != nil
-                        ? L("Consenti '\(appName)' in Privacy e sicurezza > Registrazione schermo e audio di sistema, poi riprova.", "Allow '\(appName)' in Privacy & Security > Screen & System Audio Recording, then try again.")
-                        : L("Il display verticale non è catturabile.", "The portrait display cannot be captured."))
-                    if err != nil { CGRequestScreenCaptureAccess() }
+                guard let v, self.virtual === v else { return }
+                if err != nil {
+                    self.fail(L("Consenti '\(appName)' in Privacy e sicurezza > Registrazione schermo e audio di sistema, poi riprova.", "Allow '\(appName)' in Privacy & Security > Screen & System Audio Recording, then try again."))
+                    CGRequestScreenCaptureAccess()
+                    return
+                }
+                guard let display = shareable?.displays.first(where: { $0.displayID == v.displayID }) else {
+                    self.recover(L("Il display verticale non è catturabile.", "The portrait display cannot be captured."))
                     return
                 }
                 let scale = side.backingScaleFactor
@@ -576,8 +644,9 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
                 do {
                     try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.queue)
                 } catch { self.fail(L("Errore cattura: \(error.localizedDescription)", "Capture error: \(error.localizedDescription)")); return }
-                stream.startCapture { err in
+                stream.startCapture { [weak v] err in
                     DispatchQueue.main.async {
+                        guard let v, self.virtual === v else { stream.stopCapture(completionHandler: nil); return }
                         if let err { self.fail(L("Cattura non riuscita: \(err.localizedDescription)", "Capture failed: \(err.localizedDescription)")); return }
                         self.stream = stream
                         guard self.showWindow() else { self.busy = false; self.recover(); return }
@@ -670,7 +739,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         DispatchQueue.main.async {
-            guard self.isVertical else { return }
+            guard self.stream === stream else { return }
             log("Cattura interrotta: \(error.localizedDescription)")
             self.recover()
         }
@@ -679,14 +748,17 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Se Sidecar si riconfigura, macOS può far sparire il display virtuale: lo ricreiamo da soli.
     private var recoveries = 0
     private var lastRecovery = Date.distantPast
-    private func recover() {
+    private func recover(_ message: String? = nil) {
         if Date().timeIntervalSince(lastRecovery) > 60 { recoveries = 0 }
         recoveries += 1
         lastRecovery = Date()
-        guard recoveries <= 3 else { fail(L("Lo schermo verticale continua a sparire. Riprova con Ctrl+Opzione+V.", "The portrait display keeps disappearing. Try again with Ctrl+Option+V.")); return }
+        guard recoveries <= 3 else {
+            fail(message ?? L("Lo schermo verticale continua a sparire. Riprova con Ctrl+Opzione+V.", "The portrait display keeps disappearing. Try again with Ctrl+Option+V."))
+            return
+        }
         teardown()
         onStatus(L("Ripristino modalità verticale...", "Restoring portrait mode..."))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { self.vertical() }
+        scheduleRestore(after: 2)
     }
 
     private func fail(_ message: String) {
@@ -696,6 +768,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     private func teardown() {
+        pendingRestore?.cancel()
         hideRotationTip()
         rescueTimer?.invalidate()
         rescueTimer = nil
@@ -716,7 +789,9 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
         teardown()
         ensureSidecar { ok in
             guard ok, let side = self.sidecarScreen() else { self.onStatus(L("iPad non trovato.", "iPad not found.")); return }
+            Prefs.rememberPortrait(false, for: Sidecar.connectedID)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                guard !self.isVertical, !self.busy, !self.quitting, self.hasSidecar else { return }
                 if !self.restoreLayout(parkSidecar: false) {
                     let mainW = Int(CGDisplayBounds(CGMainDisplayID()).width)
                     self.move([(displayID(of: side), Prefs.sideLeft ? -Int(side.frame.width) : mainW, 0)])
@@ -755,7 +830,7 @@ final class Controller: NSObject, SCStreamOutput, SCStreamDelegate {
     private func restartIfVertical(_ savedMsg: String) {
         guard isVertical else { onStatus(savedMsg); return }
         teardown()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.vertical() }
+        scheduleRestore()
     }
 
     func setScale(_ index: Int) {
@@ -814,8 +889,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateIcon()
         registerHotKey()
 
-        if CommandLine.arguments.contains("--vertical") || Prefs.autoVertical { controller.vertical() }
+        if CommandLine.arguments.contains("--vertical") { controller.vertical() }
         else if CommandLine.arguments.contains("--horizontal") { controller.horizontal() }
+        else if controller.hasSidecar || Prefs.autoVertical { controller.vertical(automatic: true) }
     }
 
     /// Aprire di nuovo l'app (dal Finder, Launchpad o Spotlight) mentre è già attiva alterna le modalità.
@@ -825,7 +901,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func toggle() {
-        controller.userChoseHorizontal = controller.isVertical
         controller.toggle()
     }
 
@@ -905,8 +980,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }, 1, &spec, nil, nil)
     }
 
-    @objc func vertical() { controller.userChoseHorizontal = false; controller.vertical() }
-    @objc func horizontal() { controller.userChoseHorizontal = true; controller.horizontal() }
+    @objc func vertical() { controller.vertical() }
+    @objc func horizontal() { controller.horizontal() }
     @objc func flip() { controller.flip() }
     @objc func toggleSide() { controller.toggleSide() }
     @objc func forgetLayout() { controller.forgetLayout() }

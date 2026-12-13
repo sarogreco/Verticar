@@ -38,7 +38,7 @@ Reports from other setups are very welcome.
 
 ## Features
 
-- **Portrait mode on launch** – open the app and the iPad becomes a vertical display. Open it again (or press **Ctrl+Option+V**) to switch back to landscape.
+- **Remembers the orientation of each iPad** on launch, wake and Sidecar reconnection. Choose Portrait or Landscape from the menu, reopen the app or press **Ctrl+Option+V** to switch. **Portrait on Launch** sets the default for iPads without a saved choice.
 - **Retina resolution, sized from your iPad's Sidecar screen**, with four presets (Larger Text, Default, More Space, Most Space).
 - **Touch and Apple Pencil (beta)** – input on the iPad is sent to the portrait display. Pencil pressure is untested.
 - **Remembers your display arrangement**, separately for portrait and landscape.
@@ -130,7 +130,7 @@ If Verticar is useful to you, you can [**buy me a coffee ☕**](https://buymeaco
 
 ### Cosa fa
 
-- **Verticale all'avvio:** apri l'app e l'iPad diventa uno schermo verticale. Riaprila, o premi **Ctrl+Opzione+V**, per tornare in orizzontale.
+- **Ricorda l'orientamento di ogni iPad** all'avvio, al risveglio e alla riconnessione di Sidecar. Per cambiarlo usa il menu, riapri l'app o premi **Ctrl+Opzione+V**. **Verticale all'avvio** imposta il valore predefinito per gli iPad senza una scelta salvata.
 - **Risoluzione Retina** ricavata dallo schermo Sidecar, con quattro preimpostazioni.
 - **Touch e Apple Pencil (beta).** La pressione della Pencil non è stata provata.
 - **Ricorda la disposizione degli schermi**, in verticale e in orizzontale.
