@@ -807,11 +807,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.updateIcon()
             log(text)
         }
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let menu = NSMenu()
-        menu.delegate = self
-        statusItem.menu = menu
-        updateIcon()
+        makeStatusItem()
         registerHotKey()
 
         if CommandLine.arguments.contains("--vertical") || Prefs.autoVertical { controller.vertical() }
@@ -836,9 +832,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return .terminateLater
     }
 
+    func makeStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.autosaveName = "VerticarStatusItem"
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+        updateIcon()
+    }
+
+    private var iconVertical: Bool?
     func updateIcon() {
-        statusItem.button?.image = NSImage(systemSymbolName: controller.isVertical ? "ipad" : "ipad.landscape",
+        let v = controller.isVertical
+        statusItem.button?.image = NSImage(systemSymbolName: v ? "ipad" : "ipad.landscape",
                                            accessibilityDescription: appName)
+        if iconVertical != nil && iconVertical != v { reAddIconSoon() }
+        iconVertical = v
+    }
+
+    /// Dopo un cambio di modalità l'indicatore di registrazione schermo sposta la barra dei menu e
+    /// macOS apre il menu nel vecchio punto dell'icona. Rimettere l'icona risolve (a menu chiuso).
+    private var menuOpen = false
+    func menuWillOpen(_ menu: NSMenu) { menuOpen = true }
+    func menuDidClose(_ menu: NSMenu) { menuOpen = false }
+    private func reAddIconSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self else { return }
+            if self.menuOpen { self.reAddIconSoon(); return }
+            NSStatusBar.system.removeStatusItem(self.statusItem)
+            self.makeStatusItem()
+        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
